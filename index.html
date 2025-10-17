@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini Tienda - Admin</title>
+<style>
+:root{--bg:#ffffff;--card:#f7f7f8;--accent:#1f7a5b;--muted:#666;--sold:#f55}
+*{box-sizing:border-box;font-family:Inter, system-ui, Arial, sans-serif}
+body{margin:0;background:var(--bg);color:#111}
+
+/* Encabezado y dirección */
+header{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px 20px;border-bottom:1px solid #eee;gap:8px}
+header h1{font-size:28px;margin:0;font-weight:bold;} 
+.store-info{font-size:18px;color:var(--muted);display:flex;align-items:center;gap:6px;} 
+.store-info::before{content:'📍';} 
+.store-info button{background:var(--accent);color:white;border:none;border-radius:6px;padding:4px 8px;font-size:12px;cursor:pointer}
+
+/* General */
+.wrap{max-width:1100px;margin:18px auto;padding:12px}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:16px}
+.card{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,0.03)}
+.sidebar .category-list{display:flex;flex-direction:column;gap:8px}
+.cat-btn{display:flex;gap:10px;align-items:center;padding:10px;border-radius:8px;border:1px solid transparent;cursor:pointer}
+.cat-btn:hover{background:#fff}
+.cat-icon{width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#fff}
+input,select,button,textarea{padding:8px;border:1px solid #ddd;border-radius:8px}
+button{background:var(--accent);color:white;border:none;cursor:pointer;font-size:13px;padding:4px 8px;border-radius:6px;} 
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.admin-panel{background:#e8f5e9;border:2px solid var(--accent);border-radius:12px;padding:12px;margin-bottom:16px}
+.products{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.product{background:white;border-radius:10px;padding:8px;border:1px solid #eee;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.product img{width:100%;height:140px;object-fit:cover;border-radius:8px}
+.product.sold{opacity:0.6}
+.product.sold::after{content:'VENDIDO';position:absolute;top:8px;left:-40px;transform:rotate(-45deg);background:var(--sold);color:white;padding:4px 40px;font-weight:bold;}
+.product .price{font-weight:700}
+.product .actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.actions button{font-size:12px;padding:3px 6px;} 
+.summary-list{display:flex;gap:8px;flex-wrap:wrap}
+.summary-item{flex:1;min-width:160px;padding:8px;border-radius:8px;background:#fff}
+footer{padding:12px;text-align:center;color:var(--muted);font-size:13px}
+@media (max-width:900px){.grid{grid-template-columns:1fr;}.sidebar{order:2}}
+.muted{color:var(--muted);font-size:13px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+<h1>Mini Tienda</h1>
+<div class="store-info">
+  Av. Duarte #123, Santo Domingo
+  <button id="btnMap">Cómo llegar</button>
+</div>
+<div>
+<span id="adminStatus" class="muted">No autenticado</span>
+<button id="btnLogin" style="margin-left:8px">Ingresar Admin</button>
+<button id="btnLogout" class="ghost hidden">Cerrar sesión</button>
+</div>
+</header>
+
+<main class="wrap">
+<div class="grid">
+<aside class="sidebar card">
+<h3>Filtrar por categoría</h3>
+<div class="category-list" id="categoryList"></div>
+</aside>
+
+<section>
+<div id="adminPanel" class="admin-panel hidden">
+<h3>Panel de Administrador</h3>
+
+<div style="margin-bottom:8px">
+<input type="text" id="adminSearch" placeholder="Buscar producto a editar..." style="width:100%;padding:6px;margin-bottom:6px;border-radius:8px;border:1px solid #ccc">
+</div>
+
+<div style="margin-bottom:8px">
+<input id="pName" placeholder="Nombre">
+<input id="pPrice" type="number" placeholder="Precio">
+<input id="pImage" placeholder="URL Imagen (opcional)">
+<select id="pCategory"></select>
+<button id="btnAdd">Agregar Producto</button>
+</div>
+
+<div class="summary-list">
+<div class="summary-item">Ventas Hoy: <span id="sumDay">0</span></div>
+<div class="summary-item">Ventas Mes: <span id="sumMonth">0</span></div>
+<div class="summary-item">Ventas Año: <span id="sumYear">0</span></div>
+<div class="summary-item">Saldo Disponible: <span id="availableBalance">0</span></div>
+</div>
+
+<div class="products" id="adminProducts"></div>
+</div>
+
+<div class="card">
+<strong>Productos</strong>
+<div class="muted">Haz clic en comprar para enviar por WhatsApp</div>
+<input type="text" id="searchInput" placeholder="Buscar producto..." style="margin-top:12px;padding:6px;border:1px solid #ddd;border-radius:8px;width:100%;">
+<div style="margin-top:12px" class="products" id="productsGrid"></div>
+</div>
+</section>
+</div>
+</main>
+
+<footer>Mini Tienda — versión local • Datos guardados en el navegador</footer>
+
+<script>
+const ADMIN_PIN='08468010';
+const CATEGORIES=[{id:'hombre',label:'Hombre',icon:'👔'},{id:'mujer',label:'Mujer',icon:'👗'},{id:'nino',label:'Niño',icon:'🧸'},{id:'calzados',label:'Calzados',icon:'👟'}];
+const KEY_PRODUCTS='mini_tienda_products';
+const KEY_SALES='mini_tienda_sales';
+const KEY_AUTH='mini_tienda_auth';
+const KEY_SALDO='mini_tienda_saldo';
+
+let products=JSON.parse(localStorage.getItem(KEY_PRODUCTS)||'[]');
+let sales=JSON.parse(localStorage.getItem(KEY_SALES)||'[]');
+let auth=JSON.parse(localStorage.getItem(KEY_AUTH)||'{"logged":false}');
+let saldoInicial=parseFloat(localStorage.getItem(KEY_SALDO)||0);
+
+const categoryList=document.getElementById('categoryList');
+const productsGrid=document.getElementById('productsGrid');
+const adminStatus=document.getElementById('adminStatus');
+const btnLogin=document.getElementById('btnLogin');
+const btnLogout=document.getElementById('btnLogout');
+const adminPanel=document.getElementById('adminPanel');
+
+const pName=document.getElementById('pName');
+const pPrice=document.getElementById('pPrice');
+const pImage=document.getElementById('pImage');
+const pCategory=document.getElementById('pCategory');
+const btnAdd=document.getElementById('btnAdd');
+
+const sumDay=document.getElementById('sumDay');
+const sumMonth=document.getElementById('sumMonth');
+const sumYear=document.getElementById('sumYear');
+const availableBalance=document.getElementById('availableBalance');
+
+const searchInput = document.getElementById('searchInput');
+const adminSearch = document.getElementById('adminSearch');
+const adminProducts = document.getElementById('adminProducts');
+
+function save(key,value){localStorage.setItem(key,JSON.stringify(value));}
+
+function updateUI(){
+  adminStatus.textContent=auth.logged?'Administrador activo':'No autenticado';
+  btnLogin.classList.toggle('hidden',auth.logged);
+  btnLogout.classList.toggle('hidden',!auth.logged);
+  adminPanel.classList.toggle('hidden',!auth.logged);
+  renderCategorySelect();
+  renderProducts();
+  renderAdminProducts(adminSearch.value);
+  updateSummary();
+}
+
+btnLogin.onclick=()=>{
+  const pin=prompt('Código de administrador:');
+  if(pin===ADMIN_PIN){auth.logged=true;save(KEY_AUTH,auth);updateUI();alert('Administrador activo');}
+};
+btnLogout.onclick=()=>{auth.logged=false;save(KEY_AUTH,auth);updateUI();};
+document.getElementById('btnMap').onclick=()=>{window.open('https://www.google.com/maps/search/?api=1&query=Av+Duarte+123+Santo+Domingo','_blank');};
+
+function renderCategories(){
+  categoryList.innerHTML='';
+  CATEGORIES.forEach(c=>{
+    const b=document.createElement('div');
+    b.className='cat-btn';
+    b.innerHTML=`<div class="cat-icon">${c.icon}</div><span>${c.label}</span>`;
+    b.onclick=()=>renderProducts(c.id);
+    categoryList.appendChild(b);
+  });
+}
+
+function renderCategorySelect(){
+  pCategory.innerHTML='';
+  CATEGORIES.forEach(c=>{
+    const o=document.createElement('option');
+    o.value=c.id;
+    o.textContent=c.label;
+    pCategory.appendChild(o);
+  });
+}
+
+// Agregar producto
+function addProductHandler(){
+  const name=pName.value.trim();
+  const price=parseFloat(pPrice.value||0);
+  const category=pCategory.value;
+  const image=pImage.value.trim()||'https://via.placeholder.com/300x140?text=Sin+Imagen';
+  if(!name||!price){alert('Completa nombre y precio');return;}
+  const p={id:Date.now(),name,price,category,image,sold:false};
+  products.push(p);
+  save(KEY_PRODUCTS,products);
+  pName.value='';pPrice.value='';pImage.value='';
+  renderProducts();
+  renderAdminProducts(adminSearch.value);
+}
+btnAdd.onclick=addProductHandler;
+
+// Filtro productos admin
+adminSearch.addEventListener('input',()=>{renderAdminProducts(adminSearch.value);});
+
+function renderAdminProducts(search=''){
+  adminProducts.innerHTML='';
+  let list=products.slice();
+  if(search) list=list.filter(p=>p.name.toLowerCase().includes(search.toLowerCase()));
+  if(list.length===0){adminProducts.innerHTML='<div class="muted">No hay productos.</div>'; return;}
+  list.forEach(p=>{
+    const div=document.createElement('div');
+    div.className='product';
+    div.style.height='100px';
+    div.style.flexDirection='row';
+    div.style.alignItems='center';
+    div.style.padding='6px';
+    div.innerHTML=`
+      <img src="${p.image}" alt="" style="height:80px;width:80px;object-fit:cover;margin-right:6px">
+      <div style="flex:1;">
+        <div>${p.name}</div>
+        <div>$${p.price.toFixed(2)}</div>
+      </div>
+      <div class="actions">
+        <button class="ghost">Editar</button>
+        <button class="ghost">Eliminar</button>
+      </div>`;
+    const [editBtn, delBtn] = div.querySelectorAll('button');
+
+    editBtn.onclick=()=>{
+      pName.value=p.name;
+      pPrice.value=p.price;
+      pImage.value=p.image==='https://via.placeholder.com/300x140?text=Sin+Imagen'?'':p.image;
+      pCategory.value=p.category;
+      btnAdd.textContent='Guardar cambios';
+      btnAdd.onclick=()=>{
+        p.name=pName.value.trim();
+        p.price=parseFloat(pPrice.value);
+        p.image=pImage.value.trim()||'https://via.placeholder.com/300x140?text=Sin+Imagen';
+        p.category=pCategory.value;
+        save(KEY_PRODUCTS,products);
+        renderAdminProducts(adminSearch.value);
+        renderProducts();
+        pName.value='';pPrice.value='';pImage.value=''; btnAdd.textContent='Agregar Producto';
+        btnAdd.onclick=addProductHandler;
+      };
+    };
+
+    delBtn.onclick=()=>{
+      if(confirm('¿Eliminar producto?')){
+        products=products.filter(x=>x.id!==p.id);
+        save(KEY_PRODUCTS,products);
+        renderAdminProducts(adminSearch.value);
+        renderProducts();
+      }
+    };
+    adminProducts.appendChild(div);
+  });
+}
+
+// Filtrar productos en la vista pública
+searchInput.addEventListener('input',()=>{renderProducts(null,searchInput.value);});
+function renderProducts(cat=null,search=''){
+  productsGrid.innerHTML='';
+  let list=products.slice();
+  if(cat) list=list.filter(p=>p.category===cat);
+  if(search) list=list.filter(p=>p.name.toLowerCase().includes(search.toLowerCase()));
+  if(list.length===0){productsGrid.innerHTML='<div class="muted">No hay productos.</div>';updateSummary();return;}
+  list.forEach(p=>{
+    const card=document.createElement('div');
+    card.className='product'+(p.sold?' sold':'');
+    card.innerHTML=`
+      <img src="${p.image}" alt="">
+      <div>${p.name}</div>
+      <div class="price">$${p.price.toFixed(2)}</div>
+      <div class="actions"></div>`;
+    const actions=card.querySelector('.actions');
+    const buyBtn=document.createElement('button'); buyBtn.textContent='Comprar';
+    buyBtn.onclick=()=>buyProduct(p.id); actions.appendChild(buyBtn);
+    if(auth.logged){
+      const soldBtn=document.createElement('button'); soldBtn.textContent=p.sold?'Desmarcar':'Vendido'; soldBtn.className='ghost';
+      soldBtn.onclick=()=>markSold(p.id); actions.appendChild(soldBtn);
+      const delBtn=document.createElement('button'); delBtn.textContent='Eliminar'; delBtn.className='ghost';
+      delBtn.onclick=()=>{products=products.filter(x=>x.id!==p.id); save(KEY_PRODUCTS,products); renderProducts(); renderAdminProducts(adminSearch.value);};
+      actions.appendChild(delBtn);
+    }
+    productsGrid.appendChild(card);
+  });
+  updateSummary();
+}
+
+// Comprar por WhatsApp
+function buyProduct(id){
+  const p=products.find(x=>x.id===id);
+  const msg=`Hola, me interesa el producto: ${p.name} ($${p.price.toFixed(2)})`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`,'_blank');
+}
+
+// Marcar vendido
+function markSold(id){
+  const p=products.find(x=>x.id===id);
+  if(!p) return;
+  p.sold=!p.sold;
+  save(KEY_PRODUCTS,products);
+  renderProducts();
+  renderAdminProducts(adminSearch.value);
+}
+
+// Resumen ventas
+function updateSummary(){
+  const soldProducts=products.filter(p=>p.sold);
+  const total=soldProducts.reduce((a,b)=>a+b.price,0);
+  sumDay.textContent='$'+total.toFixed(2);
+  sumMonth.textContent='$'+total.toFixed(2);
+  sumYear.textContent='$'+total.toFixed(2);
+  availableBalance.textContent='$'+(saldoInicial-total).toFixed(2);
+}
+
+// Datos iniciales de prueba
+if(products.length===0){
+  products=[
+    {id:1,name:'Camisa hombre',price:20,image:'https://picsum.photos/seed/a/300',category:'hombre',sold:false},
+    {id:2,name:'Vestido mujer',price:35,image:'https://picsum.photos/seed/b/300',category:'mujer',sold:false}
+  ];
+  save(KEY_PRODUCTS,products);
+}
+
+renderCategories(); updateUI();
+</script>
+</body>
+</html>
